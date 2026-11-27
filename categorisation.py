@@ -57,7 +57,7 @@ DESCRIPTION_CATEGORY_RULES = (
     ("Transfer", ("internal transfer", "everyday round up", "round up")),
     ("Investments", ("investment", "investing")),
     ("Travel", (
-        "travel", "flight", "airfare", "hotel", "accommodation",
+        "travel", "flight", "airfare", "accommodation",
         "holiday", "travel booking", "airport",
     )),
     ("Gambling", (

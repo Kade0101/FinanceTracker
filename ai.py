@@ -8,7 +8,7 @@ from vendor_alias_manager import load_vendor_aliases, save_vendor_aliases
 # Initialize the modern async client natively supported by Ollama
 async_client = AsyncClient()
 
-OLLAMA_MODEL = "qwen3:4b-instruct"
+OLLAMA_MODEL = "qwen3:8b"
 
 # Restrict concurrency to 5 parallel tasks to safeguard 12GB VRAM allocation
 CONCURRENCY_LIMIT = 5
@@ -25,6 +25,7 @@ CATEGORIES = [
     "Nightlife",
     "Shopping",
     "Income",
+    "Investment"
     "Restaurant Dining",
     "Fast Food",
     "Transfer",
@@ -42,6 +43,7 @@ async def ollama_chat_async(prompt, max_tokens=100):
     """Replaces the blocking requests.post structure with an async event loop socket call."""
     response = await async_client.chat(
         model=OLLAMA_MODEL,
+        think=False,
         messages=[
             {
                 "role": "user",
@@ -74,7 +76,7 @@ async def categorise_transaction_async(description):
         "- Bills: recurring household, utility, insurance, government, or service bills.\n"
         "- Fuel: petrol stations, diesel stations, and vehicle fuel purchases.\n"
         "- Transport: public transport, taxis, rideshare, parking, tolls, and other vehicle costs.\n"
-        "- Travel: flights, accommodation, hotels, travel bookings, and other trip-related costs.\n"
+        "- Travel: flights, confirmed accommodation transactions, travel bookings, airport services, and other clearly trip-related costs.\n"
         "- Gambling: betting, wagering, casinos, lotteries, and sports-betting transactions.\n"
         "- Entertainment: cinemas, games, streaming, museums, zoos, attractions, sport, and recreational activities.\n"
         "- Nightlife: bars, pubs, nightclubs, live-music venues, and places primarily visited for evening drinking or dancing.\n"
@@ -83,10 +85,73 @@ async def categorise_transaction_async(description):
         "- Fast Food: takeaway, quick-service meals, and drive-through food.\n"
         "- Income: wages, salary, benefits, refunds, rebates, or other money received.\n"
         "- Transfer: movement between the user's own accounts or financial products.\n"
-        "- Other: use only when the transaction cannot be confidently assigned elsewhere.\n\n"
+        "- An unknown business is not automatically Other.\n"
+        "- If the business is unknown, infer the closest category from the available description and transaction clues.\n"
+        "- Use Other only when no available category is reasonably plausible.\n"
+        "- Prefer a reasonable best-fit category over Other when uncertainty is limited.\n"
         "Classification guidelines:\n"
         "- Categorise based on the primary business activity or transaction purpose.\n"
         "- Use your knowledge of businesses, including Australian businesses.\n"
+        "Classification rules for uncertain merchants:\n"
+        "- Classify the transaction, not just the business.\n"
+        "- An unfamiliar or unclear merchant is not automatically Other.\n"
+        "- Choose the closest available category using all clues in the transaction,\n"
+        "  including the merchant description, payment type, amount, date, time, location,\n"
+        "  currency, and whether money was received or spent.\n"
+        "- Use Other only when no available category is reasonably plausible.\n"
+        "- Prefer a reasonable best-fit category over Other when the evidence is incomplete.\n"
+        "- Do not require certainty before selecting a category.\n"
+        "Transaction-type rules:\n"
+        "- A credit, salary, wage, refund, rebate, or benefit payment should be classified\n"
+        "  according to the money received, even if the merchant also has unrelated\n"
+        "  purchase transactions.\n"
+        "- A debit purchase should be classified according to the purpose of that purchase.\n"
+        "- Do not assign every transaction from the same merchant to the merchant's\n"
+        "  general category. The same merchant may appear as different categories for\n"
+        "  different transaction types.\n"
+        "Examples of evidence:\n"
+        "- Airline names, accommodation bookings, booking platforms, and large travel\n"
+        "  payments are usually Travel.\n"
+        "- Recurring monthly payments for software, online services, hosting, or domains\n"
+        "  are usually Bills.\n"
+        "- Repeated evening purchases at a pub, tavern, bar, or mixed venue support\n"
+        "  Nightlife, but a single meal should remain Restaurant Dining.\n"
+        "- Retail marketplaces and physical-goods retailers are Shopping.\n"
+        "- Use Other only when the transaction cannot reasonably fit any category.\n"
+        "High-confidence category boundaries:\n"
+        "- Travel is a high-precision category. Use Travel only when the description\n"
+        "  clearly indicates flights, airlines, airports, accommodation bookings,\n"
+        "  hotels used for lodging, rail travel, travel bookings, or another clearly\n"
+        "  trip-related service. Do not use Travel for an unfamiliar business without\n"
+        "  travel evidence.\n"
+        "- Bills includes recurring software, online services, hosting, domains,\n"
+        "  memberships, subscriptions, and online education platforms.\n"
+        "- Gambling includes betting, lotteries, wagering, casino transactions, and\n"
+        "  lottery or betting operators. Do not classify gambling as Shopping merely\n"
+        "  because the transaction is an online purchase.\n"
+        "- Entertainment includes attractions, theme parks, cinemas, games, museums,\n"
+        "  events, and recreational activities.\n"
+        "- Nightlife includes bars, pubs, taverns, nightclubs, live-music venues, and\n"
+        "  repeated evening purchases at mixed food-and-drink venues.\n"
+        "- Restaurant Dining includes meals and ordinary food purchases at restaurants,\n"
+        "  even when the venue also serves alcohol.\n"
+        "- Unknown merchants should be assigned to the closest category only when there\n"
+        "  is supporting evidence. If there is no supporting evidence, use Other.\n"
+        "Important venue-name rules:\n"
+        "- Do not classify a business based only on words in its name.\n"
+        "- In Australia, 'Hotel' commonly refers to a pub, bar, bistro, or entertainment venue.\n"
+        "  Treat 'Hotel' as accommodation only when the transaction clearly indicates lodging,\n"
+        "  such as a hotel booking, room charge, resort, accommodation provider, or travel booking.\n"
+        "- 'Motel' is also not sufficient evidence of accommodation. Some businesses use Motel\n"
+        "  as branding for a restaurant or bar.\n"
+        "- Example:\n"
+        "  - An Australian 'Hotel' venue: usually Nightlife or Restaurant Dining, depending on\n"
+        "    whether the transaction appears to be drinks/nightlife or a meal.\n"
+        "- Words such as hotel, motel, tavern, club, lounge, dock, house, and social are\n"
+        "  business names, not categories.\n"
+        "- Categorise according to the likely purpose of the purchase, not the venue's name.\n"
+        "- If a venue has both restaurant and bar activities and no transaction-purpose clue,\n"
+        "  prefer Restaurant Dining over Nightlife.\n"
         "- Supermarkets and grocery delivery services: Groceries.\n"
         "- Fuel stations and petrol stations: Fuel.\n"
         "- Public transport providers: Transport.\n"
