@@ -245,6 +245,52 @@ def import_transactions(csv_path="TransactionList.csv"):
 
     return transactions
 
+def import_transactions_debug_setting(csv_path="C:/Development/FinanceTracker-Ollama-Test/TransactionList.csv"):
+    csv_path = Path(csv_path)
+    if not csv_path.is_absolute():
+        csv_path = Path(__file__).resolve().parent / csv_path
+
+    with csv_path.open(
+        "r",
+        encoding="utf-8-sig",
+        newline=""
+    ) as file:
+        reader = csv.DictReader(file)
+        print(reader.fieldnames) 
+        transactions = list(reader)
+
+    for transaction in transactions:
+        date = transaction.get("Date")
+        print(date)
+        raw_description = strip_emojis(transaction["Description"])
+
+        cleaned = clean_description(raw_description)
+
+        # Keep the original description intact
+        transaction["Cleaned_Description"] = cleaned
+
+        # Extract the vendor from the cleaned description
+        transaction["Vendor"] = normalise_vendor(cleaned)
+        
+        
+        try:
+            credit = float(transaction.get("Credit") or 0)
+        except (ValueError, TypeError):
+            credit = 0
+
+        try:
+            debit = float(transaction.get("Debit") or 0)
+        except (ValueError, TypeError):
+            debit = 0
+
+        transaction["Transaction_Type"] = classify_transaction(
+            raw_description,
+            credit=credit,
+            debit=debit,
+        )
+
+
+    return transactions
 
 def repair_mojibake(text: str) -> str:
     """Repair text that was decoded as Latin-1 instead of UTF-8."""
@@ -285,5 +331,4 @@ def strip_emojis(text: str) -> str:
     text = mojibake_pattern.sub("", text)
 
     return " ".join(text.split())
-
 

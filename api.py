@@ -5,6 +5,7 @@ import asyncio
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from pydantic import BaseModel
 
 from csv_import import import_transactions
@@ -238,7 +239,7 @@ def get_vendors_for_review():
 
                 UNION
 
-                SELECT 'Investments'
+                SELECT 'Investment'
 
                 UNION
 
@@ -287,7 +288,7 @@ def save_vendor_review(request: VendorCategoryUpdateRequest):
 
                     UNION
 
-                    SELECT 'Investments'
+                    SELECT 'Investment'
 
                     UNION
 
