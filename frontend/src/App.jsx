@@ -638,7 +638,14 @@ const periodTransactions = transactions.filter(transaction => {
 
   const spending = Object.values(
     summaryTransactions.reduce((groups, transaction) => {
-      if (transaction.cash_flow_type !== 'expense') return groups
+      if (
+        (transaction.cash_flow_type !== 'expense' &&
+          transaction.cash_flow_type !== 'income') ||
+        transaction.category === 'Income' ||
+        transaction.category === 'Transfer'
+      ) {
+        return groups
+      }
 
       const name = transaction.category
 
@@ -649,15 +656,17 @@ const periodTransactions = transactions.filter(transaction => {
         }
       }
 
-      groups[name].amount += Math.abs(transaction.amount)
+      groups[name].amount -= transaction.amount
       return groups
     }, {})
   )
+    .filter(item => item.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
     .map((item, index) => ({
       ...item,
       color: categoryColors[index % categoryColors.length],
     }))
-    .sort((a, b) => b.amount - a.amount)
+
 
   const totalSpending = spending.reduce(
     (sum, item) => sum + item.amount,
@@ -1021,8 +1030,8 @@ const navItems = [
             <section className="panel category-page">
               <div className="panel-heading">
                 <div>
-                  <h3>Spending by category</h3>
-                  <p>Your spending for the selected period</p>
+                  <h3>Net spending by category</h3>
+                  <p>Debits minus credits/rebates for the selected period</p>
                 </div>
               </div>
 
