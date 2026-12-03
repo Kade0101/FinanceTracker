@@ -31,6 +31,8 @@ from vendor_alias_manager import (
     save_known_payee,
 )
 
+from browser_categorisation import ddgs_search
+
 import time
 import sys
 import asyncio
@@ -93,7 +95,7 @@ DESCRIPTION_CATEGORY_RULES = (
 
 
 def infer_category_from_description(description):
-    """Return a high-confidence category from explicit description wording."""
+    "Return a high-confidence category from explicit description wording."
     normalised = re.sub(r"\s+", " ", description.casefold()).strip()
 
     for category, keywords in DESCRIPTION_CATEGORY_RULES:
@@ -169,12 +171,10 @@ async def assign_category_to_vendor(time_period=None, progress_callback=None):
         description_category = infer_category_from_description(description)
 
         if description_category is not None:
-
             category = description_category
 
         # Handle internal transfers next.
         elif "internal transfer" in description.casefold():
-
             category = "Transfer"
 
         # Handle Osko payments.
@@ -182,7 +182,6 @@ async def assign_category_to_vendor(time_period=None, progress_callback=None):
 
             if not is_known_payee(payee):
                 save_known_payee(payee)
-
             category = "Other"
 
         else:
@@ -230,6 +229,14 @@ async def assign_category_to_vendor(time_period=None, progress_callback=None):
                 start = time.perf_counter()
 
                 category = await categorise_transaction_async(description)
+                
+                if category == "Other":
+                    print("Categorising with: DDGS lookup ----> OLLAMA")
+                    ddgs_response = await ddgs_search(vendor)
+                    category = await categorise_transaction_async(ddgs_response,1000)
+                    print(ddgs_response)
+                else:
+                    print("DIDNT USE DDGS")
 
                 timings["AI categorisation"] += (
                     time.perf_counter() - start
@@ -261,6 +268,8 @@ async def assign_category_to_vendor(time_period=None, progress_callback=None):
             category,
             canonical_id
         )
+
+            
 
         timings["Database update"] += (
             time.perf_counter() - start

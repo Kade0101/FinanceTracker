@@ -25,7 +25,7 @@ CATEGORIES = [
     "Nightlife",
     "Shopping",
     "Income",
-    "Investment"
+    "Investment",
     "Restaurant Dining",
     "Fast Food",
     "Transfer",
@@ -39,7 +39,7 @@ def create_new_vendor_cannonical(alias):
         aliases[canonical_name] = []
         save_vendor_aliases(aliases)
 
-async def ollama_chat_async(prompt, max_tokens=100):
+async def ollama_chat_async(prompt, max_tokens=150):
     """Replaces the blocking requests.post structure with an async event loop socket call."""
     response = await async_client.chat(
         model=OLLAMA_MODEL,
@@ -63,7 +63,7 @@ async def parallel_categorise_transactions(transactions):
     tasks = [categorise_transaction_async(t) for t in transactions]
     return await asyncio.gather(*tasks)
 
-async def categorise_transaction_async(description):
+async def categorise_transaction_async(description, max_tokens=20):
     """The async-native execution path for categorisation."""
     prompt = (
         "You are a financial transaction classification system.\n\n"
@@ -71,6 +71,7 @@ async def categorise_transaction_async(description):
         "financial category for the transaction.\n\n"
         "Available categories:\n"
         f"{', '.join(CATEGORIES)}\n\n"
+        "Only return other if there is no supporting evidence for any other category"
         "Category definitions and exclusions:\n"
         "- Groceries: supermarkets, grocery stores, and grocery delivery.\n"
         "- Bills: recurring household, utility, insurance, government, or service bills.\n"
@@ -87,7 +88,6 @@ async def categorise_transaction_async(description):
         "- Transfer: movement between the user's own accounts or financial products.\n"
         "- An unknown business is not automatically Other.\n"
         "- If the business is unknown, infer the closest category from the available description and transaction clues.\n"
-        "- Use Other only when no available category is reasonably plausible.\n"
         "- Prefer a reasonable best-fit category over Other when uncertainty is limited.\n"
         "Classification guidelines:\n"
         "- Categorise based on the primary business activity or transaction purpose.\n"
@@ -98,7 +98,6 @@ async def categorise_transaction_async(description):
         "- Choose the closest available category using all clues in the transaction,\n"
         "  including the merchant description, payment type, amount, date, time, location,\n"
         "  currency, and whether money was received or spent.\n"
-        "- Use Other only when no available category is reasonably plausible.\n"
         "- Prefer a reasonable best-fit category over Other when the evidence is incomplete.\n"
         "- Do not require certainty before selecting a category.\n"
         "Transaction-type rules:\n"
@@ -117,7 +116,6 @@ async def categorise_transaction_async(description):
         "- Repeated evening purchases at a pub, tavern, bar, or mixed venue support\n"
         "  Nightlife, but a single meal should remain Restaurant Dining.\n"
         "- Retail marketplaces and physical-goods retailers are Shopping.\n"
-        "- Use Other only when the transaction cannot reasonably fit any category.\n"
         "High-confidence category boundaries:\n"
         "- Travel is a high-precision category. Use Travel only when the description\n"
         "  clearly indicates flights, airlines, airports, accommodation bookings,\n"
@@ -136,9 +134,8 @@ async def categorise_transaction_async(description):
         "- Restaurant Dining includes meals and ordinary food purchases at restaurants,\n"
         "  even when the venue also serves alcohol.\n"
         "- Unknown merchants should be assigned to the closest category only when there\n"
-        "  is supporting evidence. If there is no supporting evidence, use Other.\n"
+        "  is supporting evidence.\n"
         "Important venue-name rules:\n"
-        "- Do not classify a business based only on words in its name.\n"
         "- In Australia, 'Hotel' commonly refers to a pub, bar, bistro, or entertainment venue.\n"
         "  Treat 'Hotel' as accommodation only when the transaction clearly indicates lodging,\n"
         "  such as a hotel booking, room charge, resort, accommodation provider, or travel booking.\n"
@@ -165,7 +162,7 @@ async def categorise_transaction_async(description):
         "  cinemas, museums, ticketed attractions, sport, or recreational activities.\n"
         "- Do not use Entertainment for ordinary retail, transport, restaurant, or nightlife transactions.\n"
         "- Meal kit delivery services: Groceries.\n"
-        "- Cryptocurrency exchanges and investment platforms: Investments.\n"
+        "- Cryptocurrency exchanges and investment platforms: Investment.\n"
         "- Betting, wagering, casino, lottery, and sports-betting transactions: Gambling.\n"
         "- Do not classify a business as Other if its primary activity clearly fits an available category.\n"
         "Category selection rules:\n"
@@ -176,7 +173,7 @@ async def categorise_transaction_async(description):
         "  prefer Restaurant Dining rather than guessing Nightlife.\n"
         "- Never use Other simply because a business has multiple activities.\n"
         "- Do not invent business information.\n"
-        "- If you cannot confidently identify the business, return Other.\n"
+        "- Only when you have extremely low confidence in identifying the business category, return Other.\n"
         "- Return exactly one category.\n"
         "- Do not provide explanations or reasoning.\n\n"
         f"Transaction: {description}"
@@ -186,14 +183,14 @@ async def categorise_transaction_async(description):
     async with SEMAPHORE:
         try:
             print("-----------Categorising transaction with Ollama---------")
-            category = await ollama_chat_async(prompt, max_tokens=20)
+            category = await ollama_chat_async(prompt, max_tokens)
             print("AI response:", category)
 
             for valid_category in CATEGORIES:
                 if category.casefold() == valid_category.casefold():
                     return valid_category
 
-            print("Invalid category returned. Using Other.")
+            print(f"{category.casefold()} returned: Invalid category returned. Using Other.")
             return "Other"
 
         except Exception as error:
