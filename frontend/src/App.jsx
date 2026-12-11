@@ -308,6 +308,7 @@ function App() {
   const [category, setCategory] = useState('All categories')
   const [period, setPeriod] = useState('This month')
   const [cashFlowInterval, setCashFlowInterval] = useState('month')
+  const [transactionPage, setTransactionPage] = useState(1)
 
   const [processing, setProcessing] = useState(false)
   const [processResult, setProcessResult] = useState('')
@@ -750,6 +751,29 @@ const periodTransactions = transactions.filter(transaction => {
     return isInPeriod && matchesCategory
   })
 
+  const transactionsPerPage = 15
+  const transactionPageCount = Math.max(
+    1,
+    Math.ceil(filteredTransactions.length / transactionsPerPage)
+  )
+  const currentTransactionPage = Math.min(
+    transactionPage,
+    transactionPageCount
+  )
+  const paginatedTransactions = filteredTransactions.slice(
+    (currentTransactionPage - 1) * transactionsPerPage,
+    currentTransactionPage * transactionsPerPage
+  )
+  const paginationWindowSize = 10
+  const paginationStartPage = Math.min(
+    Math.max(1, currentTransactionPage - 5),
+    Math.max(1, transactionPageCount - paginationWindowSize + 1)
+  )
+  const paginationEndPage = Math.min(
+    transactionPageCount,
+    paginationStartPage + paginationWindowSize - 1
+  )
+
 const navItems = [
   { name: 'Overview', icon: '◫' },
   { name: 'Transactions', icon: '⇄' },
@@ -889,7 +913,10 @@ const navItems = [
             <select
               className="period-select"
               value={period}
-              onChange={event => setPeriod(event.target.value)}
+              onChange={event => {
+                setPeriod(event.target.value)
+                setTransactionPage(1)
+              }}
               aria-label="Select reporting period"
             >
               <option>All time</option>
@@ -1170,7 +1197,12 @@ const navItems = [
                   <h3>All transactions</h3>
                   <p>
                     Search and filter your activity (
-                    {filteredTransactions.length} shown)
+                    {filteredTransactions.length === 0
+                      ? '0 shown'
+                      : `${(currentTransactionPage - 1) * transactionsPerPage + 1}–${Math.min(
+                          currentTransactionPage * transactionsPerPage,
+                          filteredTransactions.length
+                        )} of ${filteredTransactions.length} shown`})
                     {transactionSearchLoading && ' · Searching…'}
                   </p>
                   {search.trim() && transactionSearchError && (
@@ -1184,12 +1216,18 @@ const navItems = [
                   type="search"
                   placeholder="Search transactions..."
                   value={search}
-                  onChange={event => setSearch(event.target.value)}
+                  onChange={event => {
+                    setSearch(event.target.value)
+                    setTransactionPage(1)
+                  }}
                 />
 
                 <select
                   value={category}
-                  onChange={event => setCategory(event.target.value)}
+                  onChange={event => {
+                    setCategory(event.target.value)
+                    setTransactionPage(1)
+                  }}
                   aria-label="Filter by category"
                 >
                   <option>All categories</option>
@@ -1221,7 +1259,7 @@ const navItems = [
                   </thead>
 
                   <tbody>
-                    {filteredTransactions.map((transaction, index) => (
+                    {paginatedTransactions.map((transaction, index) => (
                       <tr
                         key={transaction.id ?? `${transaction.date}-${index}`}
                       >
@@ -1265,6 +1303,48 @@ const navItems = [
                   </tbody>
                 </table>
               </div>
+
+              {filteredTransactions.length > transactionsPerPage && (
+                <nav className="pagination" aria-label="Transactions pages">
+                  <button
+                    type="button"
+                    className="pagination-button"
+                    onClick={() => setTransactionPage(currentTransactionPage - 1)}
+                    disabled={currentTransactionPage === 1}
+                  >
+                    Previous
+                  </button>
+
+                  <div className="pagination-pages">
+                    {Array.from(
+                      { length: paginationEndPage - paginationStartPage + 1 },
+                      (_, index) => paginationStartPage + index
+                    ).map(page => (
+                      <button
+                        type="button"
+                        className={`pagination-button pagination-number ${
+                          page === currentTransactionPage ? 'active' : ''
+                        }`}
+                        aria-label={`Go to page ${page}`}
+                        aria-current={page === currentTransactionPage ? 'page' : undefined}
+                        onClick={() => setTransactionPage(page)}
+                        key={page}
+                      >
+                        {page}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="pagination-button"
+                    onClick={() => setTransactionPage(currentTransactionPage + 1)}
+                    disabled={currentTransactionPage === transactionPageCount}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
             </section>
           )}
 
